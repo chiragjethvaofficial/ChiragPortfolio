@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>One template, 11 Play Store apps: Remote Config, consent and Baseline Profiles</title>
+<meta name="description" content="The shared foundation behind my Google Play apps: Firebase Remote Config switches, a GDPR consent flow, onboarding, in-app updates and Baseline Profiles for fast startup.">
+<link rel="canonical" href="https://chirag-jethava-origin.github.io/ChiragJethva/blog/shipping-android-apps-template-remote-config-baseline-profiles">
+<meta property="og:type" content="website">
+<meta property="og:title" content="One template, 11 Play Store apps: Remote Config, consent and Baseline Profiles">
+<meta property="og:description" content="The shared foundation behind my Google Play apps: Firebase Remote Config switches, a GDPR consent flow, onboarding, in-app updates and Baseline Profiles for fast startup.">
+<meta property="og:url" content="https://chirag-jethava-origin.github.io/ChiragJethva/blog/shipping-android-apps-template-remote-config-baseline-profiles">
+<meta property="og:image" content="https://chirag-jethava-origin.github.io/ChiragJethva/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="preload" href="../assets/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap">
+  <a class="mark" href="../index.html" aria-label="Chirag Jethva, home">Cj</a>
+  <nav aria-label="Main"><span class="glass"></span><span class="blob"></span><a href="../index.html" draggable="false">Home</a><a href="../projects.html" draggable="false">Work</a><a href="../about.html" draggable="false">About</a><a href="../blog.html" aria-current="page" draggable="false">Notes</a><a href="../contact.html" draggable="false">Contact</a></nav>
+  <button class="find" type="button" aria-label="Search this site" title="Search (Ctrl K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg></button>
+</div></header>
+<dialog aria-label="Search this site"><div class="q"><input id="find" type="search" placeholder="Search apps, skills and notes" aria-label="Search" autocomplete="off"><button type="button">Close</button></div><ul></ul></dialog>
+<main id="main">
+<article class="wrap top"><h1 style="font-size:clamp(38px,5.4vw,72px);max-width:17em">One template, 11 Play Store apps: Remote Config, consent and Baseline Profiles</h1><p class="lead">The shared foundation behind my Google Play apps: Firebase Remote Config switches, a GDPR consent flow, onboarding, in-app updates and Baseline Profiles for fast startup.</p><p class="mute" style="margin:20px 0 56px">30 September 2026</p><div class="prose"><p>I&#39;ve shipped <a href="../projects.html">11 apps to Google Play</a>: dialers, SMS messengers, galleries, a calendar and an alarm clock. They solve very different problems, but they share the same <strong>foundation</strong>. Building that foundation once and reusing it is what makes shipping, and maintaining, that many apps realistic.</p>
+<p>This post covers what goes into that shared template, and why.</p>
+<h2>1. Onboarding that respects permissions</h2>
+<p>Every app starts with the same flow: <strong>splash, language picker, permission screen</strong>. The permission screen matters most. A dialer needs the phone and contacts permissions plus the dialer role; a gallery needs media access (including Android 14&#39;s <em>selected photos only</em> mode); a calendar needs calendar access and exact alarms.</p>
+<p>Users get a short explanation of why each permission is needed, the request is made in context, and the app keeps working (degraded where it must be) if something is denied.</p>
+<h2>2. Remote Config as the control panel</h2>
+<p>Firebase <strong>Remote Config</strong> drives behaviour that I might need to change without shipping an update:</p>
+<ul>
+<li>whether each ad placement is shown, and on which screens</li>
+<li>feature switches for new or risky code paths</li>
+<li>the content of in-app promotions</li>
+</ul>
+<p>In code, every placement gets a pair of values: an ID and a <strong>show flag</strong>. The rule I follow is that a placement is never &quot;half wired&quot;. If the constant exists, the matching Remote Config fetch and assignment exist too, otherwise the flag silently never receives a live value. (Ad unit IDs live only in the apps, never anywhere public.)</p>
+<h2>3. Consent first</h2>
+<p>Apps that show ads to users in regions with privacy regulation need consent <strong>before</strong> ads load. The template uses Google&#39;s <strong>User Messaging Platform (UMP)</strong>: request consent info at startup, show the form when required, and only then initialise the ads SDK. Getting this order right is a Play policy requirement, not a nice-to-have.</p>
+<h2>4. Stability and feedback loops</h2>
+<p>Each app ships with:</p>
+<ul>
+<li><strong>Firebase Crashlytics</strong> and <strong>Analytics</strong> to find crashes and drop-offs on real devices;</li>
+<li><strong>Play In-App Updates</strong>, so users on old versions can be moved forward;</li>
+<li><strong>Play In-App Review</strong> at moments where the user has just succeeded at something.</li>
+</ul>
+<h2>5. Fast startup with Baseline Profiles</h2>
+<p>Cold start is the first impression. Most of the apps include a <code>:benchmark</code> <strong>Macrobenchmark</strong> module that generates <strong>Baseline Profiles</strong>: lists of classes and methods that are compiled ahead of time on install. This noticeably reduces startup jank, especially in Compose-heavy apps where a lot of code runs on the first frame.</p>
+<h2>6. Architecture that scales across apps</h2>
+<p>Newer apps such as Messages, Gallery and the PDF editor use <strong>multi-module Clean Architecture</strong>: <code>domain</code> for models and use cases, <code>data</code> with Room and repositories, <code>core</code>/<code>common</code> for shared UI and utilities, and feature modules on top. Older apps use a simpler layout. Keeping the template&#39;s pieces in their own packages lets either style adopt them.</p>
+<h2>Takeaways</h2>
+<ul>
+<li>Build the boring parts (onboarding, consent, config, updates, crash reporting) <strong>once</strong>, then reuse them everywhere.</li>
+<li>Remote Config switches are only as good as their wiring. Make &quot;half wired&quot; impossible by convention.</li>
+<li>Baseline Profiles are cheap to add and pay off on every cold start.</li>
+</ul>
+<p>See all the apps built on this foundation on the <a href="../projects.html">projects page</a>.</p>
+</div></article>
+<div class="wrap" style="padding-top:60px"><a class="btn" href="../blog.html">All notes</a></div>
+</main>
+<footer class="gap"><div class="wrap">
+  <span>© 2026 Chirag Jethva, Surat, Gujarat, India</span>
+  <ul><li><a href="https://github.com/chiragjethvaofficial">GitHub</a></li><li><a href="https://www.linkedin.com/in/chiragjethva0911">LinkedIn</a></li><li><a href="mailto:chiragjethvaofficial@gmail.com">Email</a></li></ul>
+</div></footer>
+<script defer src="../assets/search.js"></script>
+<script defer src="../assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://chirag-jethava-origin.github.io/ChiragJethva/sitemap.xml

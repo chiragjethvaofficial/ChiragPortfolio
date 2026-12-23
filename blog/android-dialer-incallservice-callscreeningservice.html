@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Writing a replacement phone dialer: InCallService and CallScreeningService</title>
+<meta name="description" content="How a third-party Android dialer takes over calls with InCallService, picks the right incoming-call UI, and blocks spam with CallScreeningService.">
+<link rel="canonical" href="https://chirag-jethava-origin.github.io/ChiragJethva/blog/android-dialer-incallservice-callscreeningservice">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Writing a replacement phone dialer: InCallService and CallScreeningService">
+<meta property="og:description" content="How a third-party Android dialer takes over calls with InCallService, picks the right incoming-call UI, and blocks spam with CallScreeningService.">
+<meta property="og:url" content="https://chirag-jethava-origin.github.io/ChiragJethva/blog/android-dialer-incallservice-callscreeningservice">
+<meta property="og:image" content="https://chirag-jethava-origin.github.io/ChiragJethva/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="preload" href="../assets/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap">
+  <a class="mark" href="../index.html" aria-label="Chirag Jethva, home">Cj</a>
+  <nav aria-label="Main"><span class="glass"></span><span class="blob"></span><a href="../index.html" draggable="false">Home</a><a href="../projects.html" draggable="false">Work</a><a href="../about.html" draggable="false">About</a><a href="../blog.html" aria-current="page" draggable="false">Notes</a><a href="../contact.html" draggable="false">Contact</a></nav>
+  <button class="find" type="button" aria-label="Search this site" title="Search (Ctrl K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg></button>
+</div></header>
+<dialog aria-label="Search this site"><div class="q"><input id="find" type="search" placeholder="Search apps, skills and notes" aria-label="Search" autocomplete="off"><button type="button">Close</button></div><ul></ul></dialog>
+<main id="main">
+<article class="wrap top"><h1 style="font-size:clamp(38px,5.4vw,72px);max-width:17em">Writing a replacement phone dialer: InCallService and CallScreeningService</h1><p class="lead">How a third-party Android dialer takes over calls with InCallService, picks the right incoming-call UI, and blocks spam with CallScreeningService.</p><p class="mute" style="margin:20px 0 56px">1 October 2026</p><div class="prose"><p>Android lets a third-party app become the <strong>default phone app</strong>. When it does, the system hands it every call: incoming, outgoing, conference. The app is responsible for the whole experience. I&#39;ve shipped several dialers on Google Play, including <a href="../projects/phone-caller-contacts.html">Phone Caller</a> and <a href="../projects/phone-dialer-contacts-calls.html">Phone Dialer</a>. This post walks through the two framework services that make it possible, and the decisions that matter in practice.</p>
+<h2>Becoming the default dialer</h2>
+<p>The app asks for the dialer role through <code>RoleManager</code> (<code>RoleManager.ROLE_DIALER</code>) and declares an <code>InCallService</code> in its manifest:</p>
+<pre class="shiki github-dark" style="background-color:#24292e;color:#e1e4e8" tabindex="0"><code><span class="line"><span style="color:#E1E4E8">&#x3C;</span><span style="color:#85E89D">service</span></span>
+<span class="line"><span style="color:#B392F0">    android:name</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">".service.AppCallService"</span></span>
+<span class="line"><span style="color:#B392F0">    android:permission</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"android.permission.BIND_INCALL_SERVICE"</span></span>
+<span class="line"><span style="color:#B392F0">    android:exported</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"true"</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">    &#x3C;</span><span style="color:#85E89D">meta-data</span><span style="color:#B392F0"> android:name</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"android.telecom.IN_CALL_SERVICE_UI"</span><span style="color:#B392F0"> android:value</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"true"</span><span style="color:#E1E4E8"> /></span></span>
+<span class="line"><span style="color:#E1E4E8">    &#x3C;</span><span style="color:#85E89D">intent-filter</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">        &#x3C;</span><span style="color:#85E89D">action</span><span style="color:#B392F0"> android:name</span><span style="color:#E1E4E8">=</span><span style="color:#9ECBFF">"android.telecom.InCallService"</span><span style="color:#E1E4E8"> /></span></span>
+<span class="line"><span style="color:#E1E4E8">    &#x3C;/</span><span style="color:#85E89D">intent-filter</span><span style="color:#E1E4E8">></span></span>
+<span class="line"><span style="color:#E1E4E8">&#x3C;/</span><span style="color:#85E89D">service</span><span style="color:#E1E4E8">></span></span></code></pre><p>It also handles the <code>DIAL</code> / <code>CALL</code> intents and <code>tel:</code> links, so it can place calls and open from other apps.</p>
+<h2>InCallService: every call flows through here</h2>
+<p>Once the app holds the role, Android&#39;s telecom stack binds to the service and calls <code>onCallAdded(call)</code> for each new call. Each <code>android.telecom.Call</code> then reports state changes through a <code>Call.Callback</code>.</p>
+<p>A simplified version of what happens when a call arrives:</p>
+<pre class="shiki github-dark" style="background-color:#24292e;color:#e1e4e8" tabindex="0"><code><span class="line"><span style="color:#F97583">override</span><span style="color:#F97583"> fun</span><span style="color:#B392F0"> onCallAdded</span><span style="color:#E1E4E8">(call: </span><span style="color:#B392F0">Call</span><span style="color:#E1E4E8">) {</span></span>
+<span class="line"><span style="color:#79B8FF">    super</span><span style="color:#E1E4E8">.</span><span style="color:#B392F0">onCallAdded</span><span style="color:#E1E4E8">(call)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D">    // 1. Bookkeeping first, in its own try/catch:</span></span>
+<span class="line"><span style="color:#6A737D">    //    a UI failure later must never lose the call.</span></span>
+<span class="line"><span style="color:#E1E4E8">    CallManager.</span><span style="color:#B392F0">onCallAdded</span><span style="color:#E1E4E8">(call)</span></span>
+<span class="line"><span style="color:#E1E4E8">    call.</span><span style="color:#B392F0">registerCallback</span><span style="color:#E1E4E8">(callListener)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#6A737D">    // 2. Then decide how to show it.</span></span>
+<span class="line"><span style="color:#F97583">    when</span><span style="color:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#E1E4E8">        call.</span><span style="color:#B392F0">isOutgoing</span><span style="color:#E1E4E8">() </span><span style="color:#F97583">||</span><span style="color:#B392F0"> shouldShowFullScreen</span><span style="color:#E1E4E8">() </span><span style="color:#F97583">-></span><span style="color:#B392F0"> startActivity</span><span style="color:#E1E4E8">(CallActivity.</span><span style="color:#B392F0">intent</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">this</span><span style="color:#E1E4E8">))</span></span>
+<span class="line"><span style="color:#B392F0">        canShowOverlay</span><span style="color:#E1E4E8">(call) </span><span style="color:#F97583">-></span><span style="color:#E1E4E8"> IncomingCallOverlay.</span><span style="color:#B392F0">show</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">this</span><span style="color:#E1E4E8">, call)</span></span>
+<span class="line"><span style="color:#F97583">        else</span><span style="color:#F97583"> -></span><span style="color:#E1E4E8"> notifications.</span><span style="color:#B392F0">showCallNotification</span><span style="color:#E1E4E8">(call)</span></span>
+<span class="line"><span style="color:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#E1E4E8">}</span></span></code></pre><p>Two things I learned the hard way are visible in that sketch.</p>
+<p><strong>Separate bookkeeping from UI.</strong> Registering the call and its callback happens first, isolated from everything else. If launching an activity or building a notification throws (and on the long tail of Android devices, it will), the call is still tracked and can still be answered or hung up.</p>
+<p><strong>There isn&#39;t one &quot;incoming call screen&quot;.</strong> The right UI depends on context:</p>
+<ul>
+<li><strong>Device locked, or the user prefers it:</strong> a full-screen <code>CallActivity</code> that shows over the lock screen.</li>
+<li><strong>Unlocked, phone in use, overlay permission granted:</strong> a compact floating card, so a call doesn&#39;t hijack whatever the user is doing.</li>
+<li><strong>Otherwise:</strong> a high-priority call notification with <em>Answer</em> / <em>Decline</em> actions, routed through a <code>BroadcastReceiver</code>.</li>
+</ul>
+<h2>Audio routing</h2>
+<p><code>onCallAudioStateChanged(CallAudioState)</code> tells the app where call audio is going: earpiece, speaker, wired headset or Bluetooth. The in-call UI mirrors that state, and the user switches routes with <code>setAudioRoute(...)</code>. For Bluetooth, the app connects to the headset profile to show the device&#39;s name, which requires the <code>BLUETOOTH_CONNECT</code> runtime permission on Android 12+.</p>
+<h2>CallScreeningService: blocking before it rings</h2>
+<p>Spam blocking uses a separate framework service. Android calls <code>onScreenCall(details)</code> <strong>before</strong> the phone rings, and the app must reply quickly with a <code>CallResponse</code>:</p>
+<pre class="shiki github-dark" style="background-color:#24292e;color:#e1e4e8" tabindex="0"><code><span class="line"><span style="color:#F97583">override</span><span style="color:#F97583"> fun</span><span style="color:#B392F0"> onScreenCall</span><span style="color:#E1E4E8">(details: </span><span style="color:#B392F0">Call</span><span style="color:#E1E4E8">.Details) {</span></span>
+<span class="line"><span style="color:#F97583">    val</span><span style="color:#E1E4E8"> number </span><span style="color:#F97583">=</span><span style="color:#B392F0"> normalize</span><span style="color:#E1E4E8">(details.handle?.schemeSpecificPart)</span></span>
+<span class="line"></span>
+<span class="line"><span style="color:#F97583">    val</span><span style="color:#E1E4E8"> response </span><span style="color:#F97583">=</span><span style="color:#F97583"> when</span><span style="color:#E1E4E8"> {</span></span>
+<span class="line"><span style="color:#B392F0">        isBlocked</span><span style="color:#E1E4E8">(number) </span><span style="color:#F97583">-></span><span style="color:#E1E4E8"> CallResponse.</span><span style="color:#B392F0">Builder</span><span style="color:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#E1E4E8">            .</span><span style="color:#B392F0">setDisallowCall</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">true</span><span style="color:#E1E4E8">).</span><span style="color:#B392F0">setRejectCall</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">true</span><span style="color:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#E1E4E8">            .</span><span style="color:#B392F0">setSkipCallLog</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">true</span><span style="color:#E1E4E8">).</span><span style="color:#B392F0">setSkipNotification</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">true</span><span style="color:#E1E4E8">)   </span><span style="color:#6A737D">// silently drop</span></span>
+<span class="line"><span style="color:#E1E4E8">            .</span><span style="color:#B392F0">build</span><span style="color:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#B392F0">        isSpam</span><span style="color:#E1E4E8">(number) </span><span style="color:#F97583">-></span><span style="color:#E1E4E8"> CallResponse.</span><span style="color:#B392F0">Builder</span><span style="color:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#E1E4E8">            .</span><span style="color:#B392F0">setDisallowCall</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">true</span><span style="color:#E1E4E8">).</span><span style="color:#B392F0">setRejectCall</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">true</span><span style="color:#E1E4E8">)</span></span>
+<span class="line"><span style="color:#E1E4E8">            .</span><span style="color:#B392F0">setSkipCallLog</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">false</span><span style="color:#E1E4E8">).</span><span style="color:#B392F0">setSkipNotification</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">false</span><span style="color:#E1E4E8">) </span><span style="color:#6A737D">// keep a trace</span></span>
+<span class="line"><span style="color:#E1E4E8">            .</span><span style="color:#B392F0">build</span><span style="color:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#F97583">        else</span><span style="color:#F97583"> -></span><span style="color:#E1E4E8"> CallResponse.</span><span style="color:#B392F0">Builder</span><span style="color:#E1E4E8">().</span><span style="color:#B392F0">setDisallowCall</span><span style="color:#E1E4E8">(</span><span style="color:#79B8FF">false</span><span style="color:#E1E4E8">).</span><span style="color:#B392F0">build</span><span style="color:#E1E4E8">()</span></span>
+<span class="line"><span style="color:#E1E4E8">    }</span></span>
+<span class="line"><span style="color:#B392F0">    respondToCall</span><span style="color:#E1E4E8">(details, response)</span></span>
+<span class="line"><span style="color:#E1E4E8">}</span></span></code></pre><p>The difference between the two branches is deliberate. <strong>Numbers the user blocked are dropped silently.</strong> <strong>Suspected spam is rejected but still logged</strong>, so a false positive can be noticed and the number unblocked.</p>
+<p>The block and spam lists live in <strong>Room</strong>. Two rules matter here: answer fast, and <strong>fail open</strong>. If a lookup throws, the call is allowed. Logging must never be able to block or crash real call screening.</p>
+<h2>Takeaways</h2>
+<ul>
+<li>Treat <code>onCallAdded</code> as critical infrastructure: do the bookkeeping first and isolate the UI.</li>
+<li>Pick the incoming-call UI from context (locked state, foreground use, permissions) instead of always going full-screen.</li>
+<li>In <code>CallScreeningService</code>, respond fast and fail open. Choose silent drop vs. logged rejection on purpose.</li>
+</ul>
+<p>These patterns power dialers such as <a href="../projects/phone-caller-contacts.html">Phone Caller</a>, <a href="../projects/phone-dialer-contacts-calls.html">Phone Dialer</a> and <a href="../projects/contacts.html">Contacts</a>, all live on Google Play.</p>
+</div></article>
+<div class="wrap" style="padding-top:60px"><a class="btn" href="../blog.html">All notes</a></div>
+</main>
+<footer class="gap"><div class="wrap">
+  <span>© 2026 Chirag Jethva, Surat, Gujarat, India</span>
+  <ul><li><a href="https://github.com/chiragjethvaofficial">GitHub</a></li><li><a href="https://www.linkedin.com/in/chiragjethva0911">LinkedIn</a></li><li><a href="mailto:chiragjethvaofficial@gmail.com">Email</a></li></ul>
+</div></footer>
+<script defer src="../assets/search.js"></script>
+<script defer src="../assets/site.js"></script>
+</body>
+</html>

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Building a PDF editor on Android with pdf.js inside a WebView</title>
+<meta name="description" content="Why my Android PDF editor runs pdf.js in a WebView bridged to Kotlin, and the lessons from building signatures, text editing and form filling on top of it.">
+<link rel="canonical" href="https://chirag-jethava-origin.github.io/ChiragJethva/blog/pdf-editor-pdfjs-webview-android">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Building a PDF editor on Android with pdf.js inside a WebView">
+<meta property="og:description" content="Why my Android PDF editor runs pdf.js in a WebView bridged to Kotlin, and the lessons from building signatures, text editing and form filling on top of it.">
+<meta property="og:url" content="https://chirag-jethava-origin.github.io/ChiragJethva/blog/pdf-editor-pdfjs-webview-android">
+<meta property="og:image" content="https://chirag-jethava-origin.github.io/ChiragJethva/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="preload" href="../assets/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<script>document.documentElement.classList.add('js')</script>
+</head>
+<body data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap">
+  <a class="mark" href="../index.html" aria-label="Chirag Jethva, home">Cj</a>
+  <nav aria-label="Main"><span class="glass"></span><span class="blob"></span><a href="../index.html" draggable="false">Home</a><a href="../projects.html" draggable="false">Work</a><a href="../about.html" draggable="false">About</a><a href="../blog.html" aria-current="page" draggable="false">Notes</a><a href="../contact.html" draggable="false">Contact</a></nav>
+  <button class="find" type="button" aria-label="Search this site" title="Search (Ctrl K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg></button>
+</div></header>
+<dialog aria-label="Search this site"><div class="q"><input id="find" type="search" placeholder="Search apps, skills and notes" aria-label="Search" autocomplete="off"><button type="button">Close</button></div><ul></ul></dialog>
+<main id="main">
+<article class="wrap top"><h1 style="font-size:clamp(38px,5.4vw,72px);max-width:17em">Building a PDF editor on Android with pdf.js inside a WebView</h1><p class="lead">Why my Android PDF editor runs pdf.js in a WebView bridged to Kotlin, and the lessons from building signatures, text editing and form filling on top of it.</p><p class="mute" style="margin:20px 0 56px">2 October 2026</p><div class="prose"><p>Most Android PDF apps pick one of two paths: render pages with the platform <code>PdfRenderer</code> (view-only), or license a commercial SDK. For my PDF Reader &amp; Editor I took a third route: <strong>pdf.js running inside a WebView, bridged to Kotlin and driven by a Jetpack Compose UI.</strong></p>
+<p>This post covers how that bridge is structured, and the hard-won lessons from building real editing features on top of it.</p>
+<h2>Why pdf.js in a WebView?</h2>
+<p>pdf.js is Mozilla&#39;s PDF engine, the one inside Firefox. Besides rendering, it ships an <strong>annotation editor layer</strong> (ink, highlight, free text, stamps) and solid text-layer support. Running it in a WebView gives a native app:</p>
+<ul>
+<li>a mature, battle-tested renderer and text layer;</li>
+<li>an existing editor model to extend, instead of writing one from scratch;</li>
+<li>full control over the JavaScript, because the code is vendored into the app&#39;s assets.</li>
+</ul>
+<p>The trade-off is that the most important part of the app is now <strong>a JavaScript program talking to Kotlin through a narrow bridge</strong>, which shapes everything else.</p>
+<h2>The architecture</h2>
+<p>The project is split into roughly 15 Clean Architecture modules. The parts that matter here:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>presentation:libs:pdfjs</code></td>
+<td>A vendored fork of an open-source pdf.js Android wrapper: the Kotlin <code>PdfViewer</code>, a <code>@JavascriptInterface</code> bridge, plus the pdf.js assets</td>
+</tr>
+<tr>
+<td><code>presentation:pdf</code></td>
+<td>The editor feature: Compose UI, tool state, every editor screen</td>
+</tr>
+<tr>
+<td><code>presentation:libs:tools</code></td>
+<td>Document operations (merge, split, compress, lock/unlock, watermark, conversions) with PDFBox-Android and Apache POI</td>
+</tr>
+<tr>
+<td><code>domain</code> / <code>data</code></td>
+<td>Models, use-case <code>*Action</code> classes, Room repositories</td>
+</tr>
+</tbody></table></div>
+<p>Screens follow a <strong>State / Action / Event</strong> pattern: a ViewModel exposes a <code>StateFlow</code> of screen state and a <code>SharedFlow</code> of one-shot events, and the Compose UI dispatches sealed actions back to it. The editor works in one of several modes:</p>
+<pre class="shiki github-dark" style="background-color:#24292e;color:#e1e4e8" tabindex="0"><code><span class="line"><span style="color:#F97583">enum</span><span style="color:#F97583"> class</span><span style="color:#B392F0"> EditorMode</span><span style="color:#E1E4E8"> { EDIT, ANNOTATE, SIGN, FILL_OUT, WATERMARK }</span></span></code></pre><p>Each mode toggles behaviour on the JavaScript side. Nearly all custom editor behaviour lives in a couple of helper scripts (<code>helper_methods.js</code>, <code>helper_main.js</code>) that patch the vendored pdf.js core.</p>
+<h2>Lesson 1: the fork is not upstream</h2>
+<p>The vendored <code>pdf.mjs</code> has diverged from upstream pdf.js, and upstream docs can be confidently wrong about it. A few examples from this codebase:</p>
+<ul>
+<li><code>uiManager.getActiveEditor()</code> doesn&#39;t exist. The fork exposes <code>firstSelectedEditor</code> / <code>getActive()</code> instead.</li>
+<li><code>layer.pasteEditor()</code> doesn&#39;t return the editor it creates. <code>layer.createAndAddNewEditor(...)</code> does.</li>
+<li>A freshly created <strong>stamp editor decodes its bitmap asynchronously</strong>. Code that saves immediately after creating a stamp must wait for the canvas to exist, or the stamp silently disappears from the saved file.</li>
+</ul>
+<p>The rule I settled on: <strong>read the actual <code>pdf.mjs</code> source before relying on any API.</strong> Never assume it from documentation.</p>
+<h2>Lesson 2: measure, don&#39;t recompute</h2>
+<p>Signatures and images are placed as stamps that the user can <strong>move, scale and rotate</strong> before they&#39;re flattened into the page on save. My first versions recomputed the final position mathematically from the stored rotation and scale: page fractions, CSS transforms and trigonometry. It kept drifting by a few pixels, more on rotated pages.</p>
+<p>What finally worked was the opposite: <strong>measure what&#39;s actually rendered</strong> with <code>getBoundingClientRect()</code>, convert that box to page-fraction coordinates, and treat it as the source of truth when baking the stamp into the PDF. When there&#39;s a visual answer on screen, trust it over re-derived maths.</p>
+<h2>Lesson 3: debug the live WebView</h2>
+<p>Several &quot;this should work&quot; fixes based on reading the JavaScript turned out wrong on a real device. What changed the pace was debugging the <strong>live</strong> WebView:</p>
+<ol>
+<li>Find the app&#39;s WebView DevTools socket with <code>adb shell cat /proc/net/unix | grep webview</code>.</li>
+<li>Forward it: <code>adb forward tcp:9222 localabstract:webview_devtools_remote_&lt;pid&gt;</code>.</li>
+<li>Drive it from a tiny Node WebSocket client and call <code>Runtime.evaluate</code> against the real page.</li>
+</ol>
+<p>That lets you inspect real geometry, call app functions and even <strong>live-patch a JS function</strong> to test a fix, all without a rebuild-and-install cycle. I reserve full rebuilds for changes that touch Kotlin or need real touch input.</p>
+<h2>Beyond the viewer</h2>
+<p>Around the editor sit the &quot;document toolbox&quot; features:</p>
+<ul>
+<li>merge, split and compress (PDFBox-Android)</li>
+<li>password lock and unlock</li>
+<li>watermarks</li>
+<li>image ↔ PDF and PDF ↔ Word conversion (Apache POI)</li>
+<li>a camera <strong>document scanner</strong>: CameraX capture, with OpenCV for on-device edge detection and perspective correction</li>
+</ul>
+<h2>Takeaways</h2>
+<ul>
+<li>A WebView engine can be the right call for a complex document editor. Treat the JS side as first-class code with its own conventions.</li>
+<li>Vendored libraries drift. The source is the documentation.</li>
+<li>For geometry, measure the rendered result instead of re-deriving it.</li>
+<li>Live WebView debugging over CDP is a superpower for hybrid apps.</li>
+</ul>
+<p>The app is still in active development.</p>
+</div></article>
+<div class="wrap" style="padding-top:60px"><a class="btn" href="../blog.html">All notes</a></div>
+</main>
+<footer class="gap"><div class="wrap">
+  <span>© 2026 Chirag Jethva, Surat, Gujarat, India</span>
+  <ul><li><a href="https://github.com/chiragjethvaofficial">GitHub</a></li><li><a href="https://www.linkedin.com/in/chiragjethva0911">LinkedIn</a></li><li><a href="mailto:chiragjethvaofficial@gmail.com">Email</a></li></ul>
+</div></footer>
+<script defer src="../assets/search.js"></script>
+<script defer src="../assets/site.js"></script>
+</body>
+</html>
