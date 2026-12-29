@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Building a private photo vault on Android with BiometricPrompt</title>
+<meta name="description" content="How to lock a gallery vault with fingerprint or face unlock, keep a pattern fallback, and handle deleted media safely on Android.">
+<link rel="canonical" href="https://chiragjethvaofficial.github.io/ChiragPortfolio/blog/secure-photo-vault-android-biometricprompt">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Building a private photo vault on Android with BiometricPrompt">
+<meta property="og:description" content="How to lock a gallery vault with fingerprint or face unlock, keep a pattern fallback, and handle deleted media safely on Android.">
+<meta property="og:url" content="https://chiragjethvaofficial.github.io/ChiragPortfolio/blog/secure-photo-vault-android-biometricprompt">
+<meta property="og:image" content="https://chiragjethvaofficial.github.io/ChiragPortfolio/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="preload" href="../assets/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<script>document.documentElement.classList.add('js')</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Building a private photo vault on Android with BiometricPrompt", "description": "How to lock a gallery vault with fingerprint or face unlock, keep a pattern fallback, and handle deleted media safely on Android.", "datePublished": "2026-12-29", "author": {"@type": "Person", "name": "Chirag Jethva", "url": "https://chiragjethvaofficial.github.io/ChiragPortfolio/about"}, "image": "https://chiragjethvaofficial.github.io/ChiragPortfolio/assets/og.png", "mainEntityOfPage": "https://chiragjethvaofficial.github.io/ChiragPortfolio/blog/secure-photo-vault-android-biometricprompt"}</script>
+</head>
+<body data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap">
+  <a class="mark" href="../index.html" aria-label="Chirag Jethva, home">Cj</a>
+  <nav aria-label="Main"><span class="glass"></span><span class="blob"></span><a href="../index.html" draggable="false">Home</a><a href="../projects.html" draggable="false">Work</a><a href="../about.html" draggable="false">About</a><a href="../blog.html" aria-current="page" draggable="false">Notes</a><a href="../contact.html" draggable="false">Contact</a></nav>
+  <button class="find" type="button" aria-label="Search this site" title="Search (Ctrl K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg></button>
+</div></header>
+<dialog aria-label="Search this site"><div class="q"><input id="find" type="search" placeholder="Search apps, skills and notes" aria-label="Search" autocomplete="off"><button type="button">Close</button></div><ul></ul></dialog>
+<main id="main">
+<article class="wrap top"><h1 style="font-size:clamp(38px,5.4vw,72px);max-width:17em">Building a private photo vault on Android with BiometricPrompt</h1><p class="lead">How to lock a gallery vault with fingerprint or face unlock, keep a pattern fallback, and handle deleted media safely on Android.</p><p class="mute" style="margin:20px 0 56px">29 December 2026</p><div class="prose"><p>A vault is a promise that private photos stay private. These are the practices I recommend for gallery apps, drawn from the features of my <a href="../projects/gallery-locker.html">Gallery app</a>.</p><h2>Unlock with BiometricPrompt</h2><p>AndroidX Biometric gives one API and one system dialog across devices. Offer your own pattern lock as the fallback.</p><pre class="shiki github-dark" style="background-color:#24292e;color:#e1e4e8" tabindex="0"><code>val info = BiometricPrompt.PromptInfo.Builder()
+    .setTitle(&quot;Unlock vault&quot;)
+    .setAllowedAuthenticators(BIOMETRIC_STRONG)
+    .setNegativeButtonText(&quot;Use pattern&quot;)
+    .build()
+prompt.authenticate(info)</code></pre><h2>A lock screen is not encryption</h2><p>Hiding a file and locking a screen only protects the app’s own UI. If your threat model includes someone reading storage, move files into app-private storage and encrypt them with a key held in the Android Keystore. Tell users that uninstalling the app can remove private files.</p><h2>Delete gently</h2><ul><li>Offer a recycle bin, and on Android 11+ use <code>MediaStore.createTrashRequest()</code> for shared media.</li><li>Run cleanup in WorkManager so it survives restarts.</li><li>Exclude vault screens from screenshots with <code>FLAG_SECURE</code>.</li></ul><h2>Keep the grid fast</h2><p>Load thumbnails at display size with Glide or Coil, query MediaStore off the main thread, and test with thousands of files.</p></div></article>
+<div class="wrap" style="padding-top:60px"><a class="btn" href="../blog.html">All notes</a></div>
+</main>
+<footer class="gap"><div class="wrap">
+  <span>© 2026 Chirag Jethva, Surat, Gujarat, India</span>
+  <ul><li><a href="https://github.com/chiragjethvaofficial">GitHub</a></li><li><a href="https://www.linkedin.com/in/chiragjethva0911">LinkedIn</a></li><li><a href="mailto:chiragjethvaofficial@gmail.com">Email</a></li></ul>
+</div></footer>
+<script defer src="../assets/search.js"></script>
+<script defer src="../assets/site.js"></script>
+</body>
+</html>

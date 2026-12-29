@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Android exact alarms: how to build a reliable alarm clock app</title>
+<meta name="description" content="Exact alarm permissions, setAlarmClock, reboot handling and full-screen alerts: a practical Android alarm checklist in Kotlin.">
+<link rel="canonical" href="https://chiragjethvaofficial.github.io/ChiragPortfolio/blog/android-exact-alarms-alarm-clock-app">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Android exact alarms: how to build a reliable alarm clock app">
+<meta property="og:description" content="Exact alarm permissions, setAlarmClock, reboot handling and full-screen alerts: a practical Android alarm checklist in Kotlin.">
+<meta property="og:url" content="https://chiragjethvaofficial.github.io/ChiragPortfolio/blog/android-exact-alarms-alarm-clock-app">
+<meta property="og:image" content="https://chiragjethvaofficial.github.io/ChiragPortfolio/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="../assets/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="../assets/icon.png">
+<link rel="preload" href="../assets/playfair-display-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/style.css">
+<script>document.documentElement.classList.add('js')</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Android exact alarms: how to build a reliable alarm clock app", "description": "Exact alarm permissions, setAlarmClock, reboot handling and full-screen alerts: a practical Android alarm checklist in Kotlin.", "datePublished": "2026-12-29", "author": {"@type": "Person", "name": "Chirag Jethva", "url": "https://chiragjethvaofficial.github.io/ChiragPortfolio/about"}, "image": "https://chiragjethvaofficial.github.io/ChiragPortfolio/assets/og.png", "mainEntityOfPage": "https://chiragjethvaofficial.github.io/ChiragPortfolio/blog/android-exact-alarms-alarm-clock-app"}</script>
+</head>
+<body data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar"><div class="wrap">
+  <a class="mark" href="../index.html" aria-label="Chirag Jethva, home">Cj</a>
+  <nav aria-label="Main"><span class="glass"></span><span class="blob"></span><a href="../index.html" draggable="false">Home</a><a href="../projects.html" draggable="false">Work</a><a href="../about.html" draggable="false">About</a><a href="../blog.html" aria-current="page" draggable="false">Notes</a><a href="../contact.html" draggable="false">Contact</a></nav>
+  <button class="find" type="button" aria-label="Search this site" title="Search (Ctrl K)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg></button>
+</div></header>
+<dialog aria-label="Search this site"><div class="q"><input id="find" type="search" placeholder="Search apps, skills and notes" aria-label="Search" autocomplete="off"><button type="button">Close</button></div><ul></ul></dialog>
+<main id="main">
+<article class="wrap top"><h1 style="font-size:clamp(38px,5.4vw,72px);max-width:17em">Android exact alarms: how to build a reliable alarm clock app</h1><p class="lead">Exact alarm permissions, setAlarmClock, reboot handling and full-screen alerts: a practical Android alarm checklist in Kotlin.</p><p class="mute" style="margin:20px 0 56px">29 December 2026</p><div class="prose"><p>An alarm app has one job: ring on time. Doze, permissions and reboots all work against that. This is the checklist I recommend, drawn from the features of my <a href="../projects/alarm-clock-stopwatch-timer.html">Alarm Clock, Stopwatch and Timer app</a>.</p><h2>Use setAlarmClock for user alarms</h2><p><code>AlarmManager.setAlarmClock()</code> is meant for alarms the user can see. It fires even in Doze and shows the next alarm in the system UI.</p><pre class="shiki github-dark" style="background-color:#24292e;color:#e1e4e8" tabindex="0"><code>val am = context.getSystemService(AlarmManager::class.java)
+if (Build.VERSION.SDK_INT &lt; 31 || am.canScheduleExactAlarms()) {
+    am.setAlarmClock(
+        AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent),
+        fireIntent
+    )
+}</code></pre><h2>Declare the right permission</h2><ul><li><code>USE_EXACT_ALARM</code> (Android 13+) is for apps whose core function is an alarm or calendar. Google Play reviews this use.</li><li><code>SCHEDULE_EXACT_ALARM</code> covers Android 12, and the user can revoke it, so always check before scheduling.</li></ul><h2>Reschedule when the system forgets</h2><p>Alarms are cleared on reboot. Store them in a database and schedule them again on <code>BOOT_COMPLETED</code>. Also handle time and time zone changes, or a repeating alarm can ring at the wrong hour after travel.</p><h2>Make the alert hard to miss</h2><ul><li>Use a high-priority notification with a full-screen intent for the ringing screen.</li><li>Play sound with alarm audio attributes so it follows the alarm volume.</li><li>Test with the screen locked, in Doze and after a reboot.</li></ul></div></article>
+<div class="wrap" style="padding-top:60px"><a class="btn" href="../blog.html">All notes</a></div>
+</main>
+<footer class="gap"><div class="wrap">
+  <span>© 2026 Chirag Jethva, Surat, Gujarat, India</span>
+  <ul><li><a href="https://github.com/chiragjethvaofficial">GitHub</a></li><li><a href="https://www.linkedin.com/in/chiragjethva0911">LinkedIn</a></li><li><a href="mailto:chiragjethvaofficial@gmail.com">Email</a></li></ul>
+</div></footer>
+<script defer src="../assets/search.js"></script>
+<script defer src="../assets/site.js"></script>
+</body>
+</html>
